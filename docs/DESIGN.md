@@ -28,14 +28,26 @@ follow-and-comment, peek-a-boo, free roam. All compute onboard (Raspberry Pi 5).
 - Answers spoken input
 - Two builders with Pi/soldering experience
 
-## Approach: all onboard (Approach A)
+## Approach: two supported architectures
 
-Rejected alternatives:
-- **Laptop base station:** dies in WiFi dead zones across rooms; laptop must stay awake.
-- **Hybrid split (detection onboard, voice offboard):** two compute stacks for a first build; adds complexity without clear need.
+### Hybrid (recommended): ESP32-S3 car + PC brain
 
-Approach A keeps it self-contained. Services are split cleanly so voice can move
-offboard later if Pi 5 proves too slow.
+**Chosen as primary path** after weighing the friend's detailed plan against the all-onboard option.
+
+- **ESP32-S3 on the car:** streams camera + mic to PC over WiFi, plays TTS audio via I2S, drives 3 motors via UDP, reads VL53L0X ToF sensors with local auto-brake (<2 ms).
+- **PC (your machine):** fast reflex loop (YOLO11n at ~30 FPS) + slow brain loop (Whisper STT + LLM + TTS), connected by a shared state machine (IDLE, FOLLOW, ROAM, MANUAL).
+- **Room recognition:** 2–3 reference photos per room + text description (no LiDAR, no floorplans).
+- **Manual control:** PC keyboard/gamepad or phone web joystick over WiFi — zero extra hardware.
+
+Why: cheaper (~€80–110 vs €140–290), the PC has far more AI headroom, naturally split between two builders (ESP32 firmware vs PC Python), and ToF auto-brake keeps the car safe even if WiFi drops.
+
+Weakness: WiFi dependency across rooms. Mitigated by local ToF auto-brake and manual override.
+
+### All-onboard: Raspberry Pi 5
+
+Pi 5 on the car runs the full stack (camera, mic, speaker, motors, YOLO/MediaPipe, Whisper, small quantized LLM, Piper TTS). No WiFi needed. More expensive and heavier; Pi 5 responses are slower (2–6 s).
+
+Kept as an alternative since you already have Pis. The repo's `src/glados_robot/` package is this path.
 
 ## Software architecture
 

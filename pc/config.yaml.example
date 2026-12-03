@@ -1,0 +1,46 @@
+# PC state machine brain config (hybrid architecture)
+# Copy to config.yaml and edit for your network / hardware.
+
+esp32:
+  ip: "192.168.1.50"       # ESP32-S3 on the car
+  udp_cmd_port: 4210       # PC -> ESP32 motor commands
+  udp_vid_port: 4211       # ESP32 -> PC camera frames
+  udp_aud_in_port: 4212    # ESP32 -> PC mic audio
+  udp_aud_out_port: 4213   # PC -> ESP32 speaker audio
+
+camera:
+  source: "local"          # "local" (PC webcam) or "udp" (ESP32-S3 stream)
+  index: 0
+  width: 640
+  height: 480
+  fps: 30
+
+kinematics:
+  wheel_base_radius: 0.15   # meters, center to wheel contact
+  wheel_angles_deg: [0, 120, 240]
+  max_wheel_speed_mps: 0.6
+
+person_detection:
+  model: "yolo11n.pt"
+  min_confidence: 0.5
+  follow_distance_m: 1.0
+  centering_deadband: 0.1
+
+room_recognition:
+  rooms_dir: "rooms/"       # one subdir per room with reference photos + description.txt
+
+voice:
+  asr_model: "tiny"         # faster-whisper model size
+  llm_model_path: ""        # path to quantized LLM (gguf) or empty for placeholder
+  system_prompt: |
+    You are GLaDOS. Sarcastic, passive-aggressive, funny. One or two sentences.
+    You are talking to someone you are testing.
+
+manual_control:
+  web_joystick_port: 8080   # phone web browser joystick server
+  keyboard_control: true
+
+modes:
+  default: "follow"         # follow / roam / idle
+  follow_speed_mps: 0.3
+  wander_interval_s: 8.0

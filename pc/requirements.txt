@@ -1,0 +1,9 @@
+# PC state machine brain (hybrid architecture)
+ultralytics>=8.3          # YOLO11n person detection
+opencv-python>=4.8
+numpy>=1.24
+pyyaml>=6.0
+faster-whisper>=1.0
+sounddevice>=0.4
+soundfile>=0.12
+flask>=3.0                # web joystick

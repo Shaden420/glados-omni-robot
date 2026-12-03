@@ -1,0 +1,28 @@
+// ESP32-S3 Robot Firmware — Configuration
+// Copy this to config.h and edit for your network.
+
+#ifndef ROBOT_CONFIG_H
+#define ROBOT_CONFIG_H
+
+// WiFi
+#define WIFI_SSID "your_wifi_ssid"
+#define WIFI_PASS "your_wifi_password"
+
+// PC running the state machine brain
+#define PC_IP "192.168.1.100"
+
+// Motor calibration
+// MAX_PWM_MPS: wheel speed in m/s at full PWM (255). Tune to your N20 motors.
+// N20 6V 500-600 RPM with 48mm omni wheels ≈ 0.4-0.6 m/s at full speed.
+#define MAX_PWM_MPS 0.5
+
+// ToF auto-brake distance (meters)
+#define TOF_BRAKE_DISTANCE_M 0.30
+
+// UDP ports
+#define PORT_CMD 4210    // PC -> ESP32 motor commands
+#define PORT_VID 4211    // ESP32 -> PC camera frames
+#define PORT_AUD_IN 4212 // ESP32 -> PC mic audio
+#define PORT_AUD_OUT 4213 // PC -> ESP32 speaker audio
+
+#endif // ROBOT_CONFIG_H

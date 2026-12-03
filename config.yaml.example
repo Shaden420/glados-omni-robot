@@ -34,6 +34,9 @@ perception:
   follow_distance_m: 1.0
   # Deadband for centering (fraction of frame width)
   centering_deadband: 0.1
+  # Time-of-Flight crash prevention
+  tof_sensor: "mock"        # "vl53l0x" or "mock"
+  tof_brake_distance_m: 0.30
 
 voice:
   # Microphone device index
@@ -57,7 +60,7 @@ voice:
     someone you are testing. Be witty, not mean.
 
 modes:
-  # Default mode: "follow", "peekaboo", "free_roam"
+  # Default mode: "follow", "peekaboo", "free_roam", "manual"
   default: "follow"
   # Follow speed (m/s)
   follow_speed_mps: 0.3

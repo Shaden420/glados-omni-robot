@@ -18,7 +18,7 @@ from .config import AppConfig, load_config
 from .kinematics import Kinematics, WheelSpeeds
 from .motor_driver import MotorDriver, create_driver
 from .modes import MODES, ModeBase
-from .perception import MediapipeDetector, PersonTracker
+from .perception import MediapipeDetector, PersonTracker, create_tof_sensor
 from .voice import GLaDosPersona, PiperTts, WhisperAsr
 
 logger = logging.getLogger("glados")
@@ -54,6 +54,7 @@ class Robot:
             alpha=0.3,
             bbox_height_to_m=None,  # calibrate later
         )
+        self.tof = create_tof_sensor(self.config.perception.tof_sensor)
 
         # --- voice ---
         self.asr = WhisperAsr(model_size=self.config.voice.asr_model)
@@ -141,6 +142,17 @@ class Robot:
                 if voice_text and not self._speaking:
                     reply = self.persona.say(voice_text)
                     self._speak(reply.text)
+
+                # --- safety: ToF auto-brake overrides everything ---
+                tof_reading = self.tof.read()
+                if (
+                    tof_reading.distance_m is not None
+                    and tof_reading.distance_m < self.config.perception.tof_brake_distance_m
+                ):
+                    logger.debug("ToF brake: obstacle at %.2f m", tof_reading.distance_m)
+                    cmd.vx = 0.0
+                    cmd.vy = 0.0
+                    cmd.omega = 0.0
 
                 # --- act ---
                 wheel_speeds = self.kinematics.inverse(cmd.vx, cmd.vy, cmd.omega)

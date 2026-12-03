@@ -30,6 +30,9 @@ class PerceptionConfig:
     min_confidence: float = 0.5
     follow_distance_m: float = 1.0
     centering_deadband: float = 0.1
+    # Time-of-Flight crash prevention
+    tof_sensor: str = "mock"  # "vl53l0x" or "mock"
+    tof_brake_distance_m: float = 0.30
 
 
 @dataclass
@@ -106,6 +109,8 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             min_confidence=p_.get("min_confidence", config.perception.min_confidence),
             follow_distance_m=p_.get("follow_distance_m", config.perception.follow_distance_m),
             centering_deadband=p_.get("centering_deadband", config.perception.centering_deadband),
+            tof_sensor=p_.get("tof_sensor", config.perception.tof_sensor),
+            tof_brake_distance_m=p_.get("tof_brake_distance_m", config.perception.tof_brake_distance_m),
         )
     if "voice" in data:
         v = data["voice"]

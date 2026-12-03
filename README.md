@@ -1,69 +1,90 @@
 # GLaDOS Omniwheel Prank Robot
 
-A 3D-printed, Raspberry Pi–powered robot on a 3-wheel omni base that roams the house, finds people, and talks to them in a GLaDOS-style voice.
+A 3D-printed, 3-wheel omni (kiwi drive) robot that roams the house, finds people, and talks to them in a GLaDOS-style voice.
 
 Three behavior modes:
 - **Follow-and-comment** — tracks a person and follows at a set distance while the GLaDOS voice reacts
 - **Peek-a-boo** — waits, detects someone entering view, then pops out with an entrance line
 - **Free roam** — wanders around and comments when it runs into someone
 
-All compute runs on the Pi (camera, microphones, speaker, motors, LLM, TTS) — no laptop or WiFi required during the prank.
+## Two supported architectures
 
-## Hardware
+### Hybrid (recommended): ESP32-S3 car + PC brain
 
-- Raspberry Pi 5
-- Raspberry Pi Camera Module 3
-- USB microphone or mic array
-- Small speaker + amplifier (I2S or USB audio)
-- 3× omni wheels, 3× DC gear motors with encoders
-- Motor driver (ESP32 over UART, or a Pi HAT)
-- 2S/3S LiPo + BEC (separate power for motors and Pi)
-- 3D-printed chassis (see `hardware/chassis/`)
+The car is a cheap ESP32-S3 with camera, mic, I2S speaker, 3 N20 motors, and VL53L0X ToF sensors. It streams camera + mic to your PC over WiFi and plays TTS audio back. The PC runs the AI: YOLO11n person tracking at ~30 FPS, Whisper STT, LLM persona, TTS.
 
-See `docs/HARDWARE.md` for the parts list and wiring, `docs/BUILD.md` for assembly.
+- **Cost:** ~€80–110 total
+- **Code:** `hardware/esp32_s3/` (firmware) + `pc/` (PC state machine)
+- **Best for:** two builders splitting the work; best AI quality; WiFi available in the prank area
 
-## Software
+### All-onboard: Raspberry Pi 5
+
+The Pi 5 on the car runs everything locally — camera, mic, speaker, motors, and the full AI stack (person detection, Whisper, small quantized LLM, Piper TTS). No laptop, no WiFi dependency.
+
+- **Cost:** ~€140–290 total
+- **Code:** `src/glados_robot/`
+- **Best for:** self-contained operation across rooms with unreliable WiFi
+
+## Repo layout
 
 ```
-src/glados_robot/
-├── kinematics.py      # 3-wheel 120° omni inverse kinematics
-├── motor_driver.py    # motor driver abstraction (ESP32 UART / Pi HAT / mock)
-├── perception/        # person detection + tracking
-├── voice/             # ASR → GLaDOS persona LLM → TTS
-├── modes/             # follow / peek-a-boo / free-roam state machine
-└── robot.py           # main orchestrator
+hardware/
+  esp32_s3/          # ESP32-S3 firmware (hybrid car side)
+  chassis/           # OpenSCAD 3D-printable chassis
+  electronics/       # wiring notes, ESP32 motor controller stub
+pc/                  # PC state machine brain (hybrid)
+  state_machine.py   # fast reflex loop + slow brain loop + room recognition
+  cli.py             # main entry point
+  web_joystick.py    # phone web joystick for manual control
+src/glados_robot/    # All-onboard Pi 5 stack
+  kinematics.py      # 3-wheel 120° omni inverse kinematics
+  motor_driver.py    # mock / ESP32 UART / Pi HAT drivers
+  perception/        # person detection, tracker, VL53L0X ToF
+  voice/             # ASR → GLaDOS persona LLM → TTS
+  modes/             # follow / peek-a-boo / free-roam / manual
+  robot.py           # main orchestrator
+docs/
+  DESIGN.md          # architecture + trade-offs
+  HARDWARE.md        # shopping lists, wiring rules
+  BUILD.md           # build steps
 ```
 
-## Quick start
+## Quick start — hybrid (ESP32-S3 + PC)
 
 ```bash
-# Clone
-git clone https://github.com/Shaden420/glados-omni-robot.git
-cd glados-omni-robot
+# 1. Flash ESP32-S3 firmware
+#    Copy hardware/esp32_s3/src/config.h.example → config.h, edit WiFi + PC IP
+#    Open hardware/esp32_s3/src/robot_firmware.ino in Arduino IDE (ESP32 board)
+#    Install libraries: AsyncUDP, VL53L0X (Pololu), ESP32 camera driver
+#    Flash to the Freenove ESP32-S3-WROOM CAM
 
-# Install dependencies
-pip install -r requirements.txt
+# 2. Run the PC brain
+cd pc
+pip install -r ../requirements.txt flask
+cp config.yaml.example config.yaml   # edit esp32.ip, camera source
+python cli.py --camera local --esp32-ip 192.168.1.50
 
-# Copy and edit config
-cp config.yaml.example config.yaml
-nano config.yaml
-
-# Run in simulation (no hardware)
-python -m glados_robot.cli --sim
-
-# Run on the robot
-python -m glados_robot.cli
+# 3. Manual control (phone web joystick)
+python web_joystick.py --esp32-ip 192.168.1.50
+# Open http://<your-pc-ip>:8080 on your phone
 ```
 
-## Modes
+## Quick start — all-onboard (Pi 5)
 
-| Mode | What it does |
-|------|--------------|
-| `follow` | Finds the nearest person, keeps them centered at ~1 m, comments as it follows |
-| `peekaboo` | Stays quiet until a person enters camera view, then says an entrance line |
-| `free_roam` | Wanders around rooms, avoids obstacles, comments on encounters |
+```bash
+pip install -r requirements.txt
+cp config.yaml.example config.yaml    # edit motor driver, model paths
+python -m glados_robot.cli --sim      # test without hardware
+python -m glados_robot.cli            # run on the robot
+```
 
-Switch modes at runtime via config or the CLI.
+## Hardware summary
+
+See `docs/HARDWARE.md` for full shopping lists. Hybrid build:
+
+- **Amazon.de:** Freenove ESP32-S3-WROOM CAM starter kit (~€50), 5000 mAh power bank (~€20), USB-C breakout (~€6)
+- **AliExpress (~€25):** 3–4× N20 6V 500–600 RPM gearmotors, 3× 48 mm omni wheels, 2–3× DRV8833 motor drivers, MAX98357A I2S amp + 3W speaker, 1–3× VL53L0X ToF sensors
+- **3D print:** chassis from `hardware/chassis/`
 
 ## Disclaimer
 
