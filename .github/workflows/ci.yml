@@ -1,4 +1,4 @@
-name: CI
+name: GLaDOS Robot CI
 
 on:
   push:
@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  python-tests:
+    name: Python tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,22 +21,23 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Install system audio libs
+      - name: Install audio system libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libportaudio2 libsndfile1
 
-      - name: Install dependencies
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -r pc/requirements.txt
           pip install pytest
 
-      - name: Run tests
+      - name: Run Python tests
         run: pytest pc/tests/ src/tests/ -v
 
-  stl:
+  chassis-stl:
+    name: Chassis STL build
     runs-on: ubuntu-latest
     timeout-minutes: 20  # OpenSCAD on a pathological model should not burn 6 h
     steps:
@@ -46,7 +48,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends openscad xvfb
 
-      - name: Render STLs from .scad sources
+      - name: Render STLs from OpenSCAD sources
         run: |
           mkdir -p build/stl
           for f in hardware/chassis/*.scad; do
@@ -60,7 +62,7 @@ jobs:
           done
           ls -lh build/stl
 
-      - name: Upload STL artifacts
+      - name: Upload chassis STL artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: glados-chassis-stl
