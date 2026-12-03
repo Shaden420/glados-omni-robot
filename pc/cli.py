@@ -86,7 +86,7 @@ def main() -> None:
         cam.start()
         get_frame = cam.read
     else:
-        cam = UdpVideoReceiver(port=4211)
+        cam = UdpVideoReceiver(port=4211, allowed_ip=config.get("esp32_ip"))
         cam.start()
         get_frame = cam.read
 

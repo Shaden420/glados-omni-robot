@@ -20,9 +20,8 @@ The car is a cheap ESP32-S3 with camera, mic, I2S speaker, 3 N20 motors, and VL5
 
 ```
 hardware/
-  esp32_s3/          # ESP32-S3 firmware (hybrid car side)
+  esp32_s3/          # ESP32-S3 firmware (camera/mic streaming, motors, ToF brake)
   chassis/           # OpenSCAD 3D-printable chassis
-  electronics/       # wiring notes, ESP32 motor controller stub
 pc/                  # PC state machine brain (hybrid)
   state_machine.py   # fast reflex loop + slow brain loop + room recognition
   cli.py             # main entry point

@@ -29,10 +29,13 @@ cp hardware/esp32_s3/src/config.h.example hardware/esp32_s3/src/config.h
 # Edit config.h: WiFi SSID/password, PC IP
 ```
 
-In Arduino IDE (ESP32 board package installed):
+In Arduino IDE (ESP32 board package **3.x** — the firmware uses the new
+`ledcAttach`/`ledcWrite` API):
 - Open `hardware/esp32_s3/src/robot_firmware.ino`
-- Install libraries: `AsyncUDP` (built-in), `VL53L0X` (Pololu), ESP32 camera
+- Install libraries: `VL53L0X` (Pololu); AsyncUDP and `esp_camera` ship with the core
 - Select board: "ESP32S3 Dev Module", enable PSRAM
+- **Verify the camera and mic pins** in `config.h` against the camera example
+  sketch that ships with your board — wrong pins mean a black stream
 - Flash
 
 ### 4. Run the PC brain
@@ -69,3 +72,34 @@ mkdir -p pc/rooms/livingroom pc/rooms/kitchen
 - **Distance calibration:** measure a person at 1 m, note bbox height
 - **ToF brake distance:** default 30 cm — raise if it brakes too aggressively
 - **Follow distance:** set `follow_distance_m` to how close you want it
+
+## Streaming protocol
+
+The car streams to the PC over UDP; the PC reassembles and decodes.
+
+**Camera (`PORT_VID` 4211)** — chunked JPEG, each datagram:
+
+| byte | field |
+|------|-------|
+| 0 | magic `0xA5` |
+| 1–2 | frame id, big-endian u16 |
+| 3 | chunk index (0-based) |
+| 4 | chunk count |
+| 5+ | JPEG payload (<= 1400 bytes, safely under path MTU) |
+
+The PC (`pc/state_machine.py::UdpVideoReceiver`) buffers chunks per frame,
+decodes when all arrive, and drops incomplete frames older than 1 s.
+
+**Microphone (`PORT_AUD_IN` 4212)** — 16 kHz mono PCM16 LE:
+
+| byte | field |
+|------|-------|
+| 0 | magic `0xA6` |
+| 1–2 | sequence, big-endian u16 |
+| 3–4 | payload length |
+| 5+ | PCM samples |
+
+**Speaker (`PORT_AUD_OUT` 4213)** — same layout with magic `0xA7`; the ESP32
+writes payloads straight to the I2S amp.
+
+**Motor commands (`PORT_CMD` 4210)** — ASCII `"S w0 w1 w2\n"` in m/s.

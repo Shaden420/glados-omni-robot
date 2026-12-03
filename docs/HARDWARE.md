@@ -56,3 +56,16 @@ Print in PETG or ABS. PLA is fine indoors but softens in hot cars.
 Omni wheels need hard, smooth floor. If the prank room has carpet, test one wheel
 module before printing the full chassis — you may need larger wheels, treaded
 rollers, or a different drive.
+
+## Streaming protocol
+
+Camera frames and mic audio go to the PC as chunked UDP datagrams:
+
+- **Video (`PORT_VID` 4211):** `[0xA5][frame_id u16 BE][chunk_idx u8][chunk_count u8][JPEG chunk <=1400 B]`
+- **Mic (`PORT_AUD_IN` 4212):** `[0xA6][seq u16 BE][len u16 BE][PCM16 LE]` — 16 kHz mono
+- **Speaker (`PORT_AUD_OUT` 4213):** `[0xA7][seq u16 BE][len u16 BE][PCM16 LE]`
+- **Motor (`PORT_CMD` 4210):** ASCII `"S w0 w1 w2\n"` in m/s
+
+The PC reassembles video chunks per frame and drops incomplete frames older
+than 1 s, so packet loss costs one frame rather than corrupting the stream.
+See `pc/state_machine.py` (`UdpVideoReceiver`, `UdpAudioReceiver`).

@@ -25,4 +25,40 @@
 #define PORT_AUD_IN 4212 // ESP32 -> PC mic audio
 #define PORT_AUD_OUT 4213 // PC -> ESP32 speaker audio
 
+// --- Camera pin map -------------------------------------------------------
+// Defaults below are for the Freenove ESP32-S3-WROOM CAM (OV3660).
+// VERIFY against the camera example sketch that ships with your board and
+// change anything that differs — wrong pins = no image.
+#define CAM_PIN_PWDN -1
+#define CAM_PIN_RESET -1
+#define CAM_PIN_XCLK 15
+#define CAM_PIN_SIOD 4
+#define CAM_PIN_SIOC 5
+#define CAM_PIN_Y9 16
+#define CAM_PIN_Y8 17
+#define CAM_PIN_Y7 18
+#define CAM_PIN_Y6 12
+#define CAM_PIN_Y5 10
+#define CAM_PIN_Y4 8
+#define CAM_PIN_Y3 9
+#define CAM_PIN_Y2 11
+#define CAM_PIN_VSYNC 6
+#define CAM_PIN_HREF 7
+#define CAM_PIN_PCLK 13
+#define CAM_FRAME_SIZE FRAMESIZE_VGA // VGA: 640x480, good speed/quality
+
+// --- I2S microphone -------------------------------------------------------
+// Built-in mic on the Freenove CAM board. Confirm the pin trio against your
+// board's schematic; these are the usual I2S0 pins for that module.
+#define MIC_I2S_SCK 41
+#define MIC_I2S_WS 42
+#define MIC_I2S_SD 2
+#define MIC_SAMPLE_RATE 16000
+
+// --- I2S speaker (MAX98357A) ----------------------------------------------
+#define SPK_I2S_BCLK 45
+#define SPK_I2S_LRC 46
+#define SPK_I2S_DIN 47
+#define AUDIO_SAMPLE_RATE 16000
+
 #endif // ROBOT_CONFIG_H

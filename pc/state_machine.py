@@ -429,13 +429,33 @@ class CameraStream:
 
 
 class UdpVideoReceiver:
-    def __init__(self, port: int = PORT_VID) -> None:
+    """Reassemble chunked JPEG frames from the ESP32-S3.
+
+    Wire format per datagram:
+        [0xA5][frame_id u16 BE][chunk_idx u8][chunk_count u8][payload...]
+
+    A raw JPEG datagram (starts with 0xFFD8) is also accepted for
+    backwards compatibility with older firmware.
+    """
+
+    MAGIC = 0xA5
+    HEADER = 5
+    STALE_AFTER_S = 1.0
+    MAX_TRACKED_FRAMES = 16   # bound memory under garbage/flood traffic
+    MAX_LEGACY_BYTES = 2 << 20  # 2 MB cap for raw-JPEG fallback
+    MAX_PAYLOAD = 1500
+
+    def __init__(self, port: int = PORT_VID, allowed_ip: Optional[str] = None) -> None:
+        self.allowed_ip = allowed_ip  # restrict to the ESP32's address if set
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("0.0.0.0", port))
         self.sock.settimeout(0.1)
         self.latest_frame: Optional[np.ndarray] = None
         self._running = False
         self._thread: Optional[threading.Thread] = None
+        self._frames: dict[int, dict] = {}
+        self._lock = threading.Lock()
+        self.dropped_frames = 0
 
     def start(self) -> None:
         self._running = True
@@ -443,23 +463,143 @@ class UdpVideoReceiver:
         self._thread.start()
 
     def _loop(self) -> None:
-        buf = bytearray()
+        legacy = bytearray()
         while self._running:
             try:
-                data, _ = self.sock.recvfrom(65535)
-                buf.extend(data)
-                # naive: treat as full JPEG when we see EOI marker
-                if buf.endswith(b"\xff\xd9"):
-                    nparr = np.frombuffer(buf, np.uint8)
-                    frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-                    if frame is not None:
-                        self.latest_frame = frame
-                    buf = bytearray()
+                data, addr = self.sock.recvfrom(65535)
             except socket.timeout:
+                self._prune_stale()
                 continue
+
+            if not data or (self.allowed_ip and addr[0] != self.allowed_ip):
+                continue
+            if data[0] == self.MAGIC and len(data) >= self.HEADER:
+                self._handle_chunk(data)
+            elif data[:2] == b"\xff\xd8":
+                legacy.extend(data)
+                if legacy.endswith(b"\xff\xd9"):
+                    self._decode(bytes(legacy))
+                    legacy = bytearray()
+                elif len(legacy) > self.MAX_LEGACY_BYTES:
+                    legacy = bytearray()  # partial stream never terminated
+
+    def _handle_chunk(self, data: bytes) -> None:
+        frame_id = (data[1] << 8) | data[2]
+        idx = data[3]
+        count = data[4]
+        payload = data[self.HEADER :]
+        if count == 0 or idx >= count or len(payload) > self.MAX_PAYLOAD:
+            return
+
+        now = time.monotonic()
+        with self._lock:
+            entry = self._frames.get(frame_id)
+            if entry is None or entry["count"] != count:
+                if len(self._frames) >= self.MAX_TRACKED_FRAMES:
+                    oldest = min(self._frames, key=lambda f: self._frames[f]["ts"])
+                    self._frames.pop(oldest, None)
+                entry = {"count": count, "chunks": [None] * count, "ts": now}
+                self._frames[frame_id] = entry
+            if entry["chunks"][idx] is None:
+                entry["chunks"][idx] = payload
+            entry["ts"] = now
+            complete = all(c is not None for c in entry["chunks"])
+
+        if complete:
+            with self._lock:
+                done = self._frames.pop(frame_id, None)
+            if done is not None:
+                self._decode(b"".join(done["chunks"]))  # type: ignore[arg-type]
+
+    def _decode(self, jpeg: bytes) -> None:
+        nparr = np.frombuffer(jpeg, np.uint8)
+        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        if frame is not None:
+            self.latest_frame = frame
+
+    def _prune_stale(self) -> None:
+        cutoff = time.monotonic() - self.STALE_AFTER_S
+        with self._lock:
+            stale = [fid for fid, e in self._frames.items() if e["ts"] < cutoff]
+            for fid in stale:
+                self._frames.pop(fid, None)
+        self.dropped_frames += len(stale)
 
     def read(self) -> Optional[np.ndarray]:
         return self.latest_frame
+
+    def stop(self) -> None:
+        self._running = False
+        if self._thread:
+            self._thread.join()
+        self.sock.close()
+
+
+class UdpAudioReceiver:
+    """Receive PCM16 mono mic audio from the ESP32-S3.
+
+    Wire format per datagram:
+        [0xA6][seq u16 BE][len u16 BE][PCM16 LE samples...]
+
+    Audio is 16 kHz mono, same rate the ASR expects.  Chunks are queued so a
+    slow ASR call does not lose the stream; the queue is bounded so a paused
+    consumer cannot grow memory forever.
+    """
+
+    MAGIC = 0xA6
+    HEADER = 5
+    SAMPLE_RATE = 16000
+    MAX_PAYLOAD = 1400
+
+    def __init__(
+        self,
+        port: int = PORT_AUD_IN,
+        max_chunks: int = 64,
+        allowed_ip: Optional[str] = None,
+    ) -> None:
+        import queue
+
+        self.allowed_ip = allowed_ip
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("0.0.0.0", port))
+        self.sock.settimeout(0.1)
+        self._queue: "queue.Queue[bytes]" = queue.Queue(maxsize=max_chunks)
+        self._running = False
+        self._thread: Optional[threading.Thread] = None
+        self.dropped_chunks = 0
+
+    def start(self) -> None:
+        self._running = True
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def _loop(self) -> None:
+        while self._running:
+            try:
+                data, addr = self.sock.recvfrom(65535)
+            except socket.timeout:
+                continue
+            if len(data) < self.HEADER or data[0] != self.MAGIC:
+                continue
+            if self.allowed_ip and addr[0] != self.allowed_ip:
+                continue
+            payload_len = (data[3] << 8) | data[4]
+            if payload_len > self.MAX_PAYLOAD:
+                continue
+            payload = data[self.HEADER : self.HEADER + payload_len]
+            if not payload:
+                continue
+            try:
+                self._queue.put_nowait(payload)
+            except Exception:  # queue.Full
+                self.dropped_chunks += 1
+
+    def read(self) -> Optional[bytes]:
+        """Return the next PCM chunk, or None if nothing is buffered."""
+        try:
+            return self._queue.get_nowait()
+        except Exception:  # queue.Empty
+            return None
 
     def stop(self) -> None:
         self._running = False
