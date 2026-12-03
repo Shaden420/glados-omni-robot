@@ -1,0 +1,22 @@
+# Core
+numpy>=1.24
+opencv-python-headless>=4.8
+pyyaml>=6.0
+pyserial>=3.5
+
+# Perception
+mediapipe>=0.10
+
+# Voice
+faster-whisper>=1.0
+piper-tts>=1.0
+
+# LLM (llama.cpp Python bindings for quantized models on Pi)
+llama-cpp-python>=0.2
+
+# CLI
+typer>=0.9
+rich>=13.0
+
+# Testing
+pytest>=8.0

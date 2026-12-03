@@ -1,0 +1,71 @@
+# GLaDOS Omni Robot configuration
+# Copy this file to config.yaml and edit for your hardware.
+
+robot:
+  # Wheel base radius: distance from robot center to each wheel contact point (meters)
+  wheel_base_radius: 0.15
+  # Max wheel speed (m/s) — tune to your motors
+  max_wheel_speed_mps: 0.6
+  # Max angular velocity (rad/s)
+  max_angular_vel_rps: 2.0
+
+  # Wheel mounting angles (degrees) for 3-wheel omni at 120°
+  wheel_angles_deg: [0, 120, 240]
+
+  # Motor driver: "esp32_uart", "pi_hat", or "mock"
+  motor_driver: "mock"
+  # Serial port for ESP32 motor controller
+  motor_serial_port: "/dev/ttyAMA0"
+  motor_serial_baud: 115200
+
+perception:
+  # Camera index or device path
+  camera_index: 0
+  # Frame width / height
+  camera_width: 640
+  camera_height: 480
+  # Target FPS
+  camera_fps: 15
+  # Person detector: "mediapipe" or "yolo"
+  detector: "mediapipe"
+  # Minimum detection confidence (0-1)
+  min_confidence: 0.5
+  # Target distance to keep in follow mode (meters)
+  follow_distance_m: 1.0
+  # Deadband for centering (fraction of frame width)
+  centering_deadband: 0.1
+
+voice:
+  # Microphone device index
+  mic_index: null
+  # Wake word enabled? If false, voice is always listening
+  wake_word: false
+  # ASR model: "tiny", "base", "small"
+  asr_model: "tiny"
+  # LLM model path (quantized .gguf)
+  llm_model_path: "models/glados-2b.q4_0.gguf"
+  # LLM context window
+  llm_ctx_size: 2048
+  # TTS engine: "piper" or "dnhkng"
+  tts_engine: "piper"
+  # Piper voice model path
+  tts_voice_path: "voices/glados.onnx"
+  # GLaDOS system prompt
+  system_prompt: |
+    You are GLaDOS. You are sarcastic, passive-aggressive, and slightly cruel
+    but funny. Keep responses short (one or two sentences). You are talking to
+    someone you are testing. Be witty, not mean.
+
+modes:
+  # Default mode: "follow", "peekaboo", "free_roam"
+  default: "follow"
+  # Follow speed (m/s)
+  follow_speed_mps: 0.3
+  # Free roam wander interval (seconds)
+  wander_interval_s: 8.0
+
+audio:
+  # Output device: "default" or ALSA device string
+  output_device: "default"
+  # Volume (0.0-1.0)
+  volume: 0.8

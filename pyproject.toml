@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glados-robot"
+version = "0.1.0"
+description = "GLaDOS-style voice prank robot on a 3-wheel omni base"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Shaden420" }]
+license = { text = "MIT" }
+
+[project.scripts]
+glados-robot = "glados_robot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["glados_robot*"]
