@@ -37,7 +37,7 @@ except ImportError:
 try:
     import sounddevice as sd  # type: ignore
     import soundfile as sf  # type: ignore
-except ImportError:
+except Exception:  # ImportError, or PortAudioError on headless hosts without an audio server
     sd = None  # type: ignore
     sf = None  # type: ignore
 
