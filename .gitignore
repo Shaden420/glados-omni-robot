@@ -53,3 +53,7 @@ config.yaml
 *.stl
 *.gcode
 *.3mf
+
+# Board credentials (Wi-Fi SSID/password)
+hardware/esp32_s3/src/config.h
+hardware/esp32_s3/src/*/config.h

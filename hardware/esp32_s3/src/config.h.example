@@ -19,6 +19,10 @@
 // ToF auto-brake distance (meters)
 #define TOF_BRAKE_DISTANCE_M 0.30
 
+// Set to 0 only for a bench test without a ToF sensor — the car will not
+// drive at all while enabled and the sensor is missing or faulted.
+#define TOF_ENABLED 1
+
 // UDP ports
 #define PORT_CMD 4210    // PC -> ESP32 motor commands
 #define PORT_VID 4211    // ESP32 -> PC camera frames

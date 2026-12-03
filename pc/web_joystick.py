@@ -143,9 +143,13 @@ stopBtn.addEventListener('click', reset);
 
 
 def _check_token() -> bool:
-    """Token is accepted only from the header, never the query string."""
-    supplied = request.headers.get("X-Auth-Token", "")
-    return secrets.compare_digest(supplied, ACCESS_TOKEN)
+    """Token is accepted only from the header, never the query string.
+
+    Compare as bytes: ``secrets.compare_digest`` raises TypeError on
+    non-ASCII ``str`` input, which would turn a junk header into a 500.
+    """
+    supplied = request.headers.get("X-Auth-Token", "").encode("latin-1", "ignore")
+    return secrets.compare_digest(supplied, ACCESS_TOKEN.encode("ascii"))
 
 
 def _check_origin() -> bool:
@@ -184,11 +188,18 @@ def cmd():
         return jsonify({"error": "invalid JSON body"}), 400
 
     try:
-        vx = _clamp(float(data.get("vx", 0.0)), MAX_VELOCITY)
-        vy = _clamp(float(data.get("vy", 0.0)), MAX_VELOCITY)
-        omega = _clamp(float(data.get("omega", 0.0)), MAX_OMEGA)
+        vx = float(data.get("vx", 0.0))
+        vy = float(data.get("vy", 0.0))
+        omega = float(data.get("omega", 0.0))
     except (TypeError, ValueError):
         return jsonify({"error": "vx/vy/omega must be numbers"}), 400
+    # Reject NaN/Infinity: min()/max() would otherwise promote garbage to
+    # full throttle instead of failing closed.
+    if not all(math.isfinite(v) for v in (vx, vy, omega)):
+        return jsonify({"error": "vx/vy/omega must be finite"}), 400
+    vx = _clamp(vx, MAX_VELOCITY)
+    vy = _clamp(vy, MAX_VELOCITY)
+    omega = _clamp(omega, MAX_OMEGA)
 
     with _lock:
         _last_command["vx"] = vx

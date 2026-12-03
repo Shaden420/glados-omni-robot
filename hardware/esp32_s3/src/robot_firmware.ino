@@ -20,6 +20,7 @@
 #include <AsyncUDP.h>
 #include <esp_camera.h>
 #include <driver/i2s.h>
+#include <math.h>
 
 // --- Configuration (edit config.h) ---
 #include "config.h"
@@ -65,8 +66,9 @@ const int PWM_RES = 8; // 0-255
 #include <Wire.h>
 #include <VL53L0X.h> // install via Library Manager: Pololu VL53L0X
 VL53L0X tofFront;
-// TOF_BRAKE_DISTANCE_M comes from config.h
+// TOF_BRAKE_DISTANCE_M / TOF_ENABLED come from config.h
 bool tofBrakeActive = false;
+bool tofReady = false;  // false = sensor missing/faulted -> fail safe (brake)
 
 // --- I2S (microphone + speaker) ---
 // MAX98357A I2S amp: BCLK GPIO 45, LRC GPIO 46, DIN GPIO 47 (adjust)
@@ -98,9 +100,12 @@ void setup() {
   // --- ToF sensor setup ---
   Wire.begin(16, 17); // SDA, SCL — adjust
   if (!tofFront.init()) {
-    Serial.println("ToF front sensor not found!");
+    // Fail safe: with no distance sensor the car must not drive.
+    Serial.println("ToF front sensor not found — auto-brake locked on!");
+    tofReady = false;
   } else {
     tofFront.setTimeout(50);
+    tofReady = true;
     Serial.println("ToF front sensor ready");
   }
 
@@ -125,6 +130,12 @@ void setup() {
   // --- UDP ---
   udpCmd.listen(PORT_CMD);
   udpCmd.onPacket([](AsyncUDPPacket &packet) {
+    // Only the configured PC may drive the car; ignore every other LAN host.
+    if (packet.remoteIP() != pcIP) {
+      Serial.printf("Rejected motor packet from %s\n",
+                    packet.remoteIP().toString().c_str());
+      return;
+    }
     handleMotorCommand(packet.data(), packet.length());
   });
 
@@ -321,14 +332,16 @@ void handleSpeakerAudio(uint8_t *data, size_t len) {
     // Legacy/raw PCM: play the whole datagram.
     if (len == 0) return;
     size_t written = 0;
-    i2s_write(SPK_PORT, data, len, &written, pdMS_TO_TICKS(50));
+    i2s_write(SPK_PORT, data, len, &written, pdMS_TO_TICKS(5));
     return;
   }
   const size_t payloadLen = (data[3] << 8) | data[4];
   if (AUDIO_HEADER + payloadLen > len) return;
   size_t written = 0;
+  // Short timeout: this runs in the AsyncUDP/lwIP task, so blocking here
+  // stalls all network processing.
   i2s_write(SPK_PORT, data + AUDIO_HEADER, payloadLen, &written,
-            pdMS_TO_TICKS(50));
+            pdMS_TO_TICKS(5));
 }
 
 // --- Motor control ---
@@ -361,12 +374,18 @@ void stopMotors() {
 // --- ToF safety ---
 
 void checkToFBrake() {
-  float dist = readToFFront();
-  if (dist >= 0 && dist < TOF_BRAKE_DISTANCE_M) {
-    tofBrakeActive = true;
-  } else {
+  if (!TOF_ENABLED) {
     tofBrakeActive = false;
+    return;
   }
+  // readToFFront() returns -1 for both "absent" and "I2C fault". Treat any
+  // non-positive reading as a fault and brake: fail safe, never fail open.
+  if (!tofReady) {
+    tofBrakeActive = true;
+    return;
+  }
+  float dist = readToFFront();
+  tofBrakeActive = (dist <= 0.0f) || (dist < TOF_BRAKE_DISTANCE_M);
 }
 
 float readToFFront() {
@@ -380,17 +399,22 @@ float readToFFront() {
 
 void handleMotorCommand(uint8_t *data, size_t len) {
   // Expected format: "S w0 w1 w2\n" (wheel speeds in m/s)
-  lastCmdTime = millis();
   char buf[128];
   size_t copyLen = min(len, sizeof(buf) - 1);
   memcpy(buf, data, copyLen);
   buf[copyLen] = 0;
 
   float w0, w1, w2;
-  if (sscanf(buf, "S %f %f %f", &w0, &w1, &w2) == 3) {
-    targetWheelSpeeds[0] = w0;
-    targetWheelSpeeds[1] = w1;
-    targetWheelSpeeds[2] = w2;
-    Serial.printf("CMD: w0=%.3f w1=%.3f w2=%.3f\n", w0, w1, w2);
+  if (sscanf(buf, "S %f %f %f", &w0, &w1, &w2) != 3) {
+    return;  // junk packet must NOT refresh the watchdog
   }
+  // Reject NaN/Inf: constrain(NaN) yields NaN and (int)NaN is undefined.
+  if (!isfinite(w0) || !isfinite(w1) || !isfinite(w2)) {
+    return;
+  }
+  targetWheelSpeeds[0] = w0;
+  targetWheelSpeeds[1] = w1;
+  targetWheelSpeeds[2] = w2;
+  lastCmdTime = millis();  // only a valid command keeps the motors alive
+  Serial.printf("CMD: w0=%.3f w1=%.3f w2=%.3f\n", w0, w1, w2);
 }

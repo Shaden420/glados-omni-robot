@@ -444,6 +444,7 @@ class UdpVideoReceiver:
     MAX_TRACKED_FRAMES = 16   # bound memory under garbage/flood traffic
     MAX_LEGACY_BYTES = 2 << 20  # 2 MB cap for raw-JPEG fallback
     MAX_PAYLOAD = 1500
+    MAX_DECODED_PIXELS = 2_000_000  # ~1080p; VGA frames are 307k
 
     def __init__(self, port: int = PORT_VID, allowed_ip: Optional[str] = None) -> None:
         self.allowed_ip = allowed_ip  # restrict to the ESP32's address if set
@@ -511,11 +512,51 @@ class UdpVideoReceiver:
             if done is not None:
                 self._decode(b"".join(done["chunks"]))  # type: ignore[arg-type]
 
+    @staticmethod
+    def _jpeg_dimensions(buf: bytes) -> Optional[tuple[int, int]]:
+        """Read width/height from a JPEG SOF marker without decoding.
+
+        Lets us reject decompression bombs (tiny datagram, 12000x12000
+        image) before cv2 allocates the pixel buffer.
+        """
+        if len(buf) < 4 or buf[0] != 0xFF or buf[1] != 0xD8:
+            return None
+        i = 2
+        n = len(buf)
+        while i + 9 < n:
+            if buf[i] != 0xFF:
+                i += 1
+                continue
+            marker = buf[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3):
+                h = (buf[i + 5] << 8) | buf[i + 6]
+                w = (buf[i + 7] << 8) | buf[i + 8]
+                return w, h
+            if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            seg = (buf[i + 2] << 8) | buf[i + 3]
+            if seg < 2:
+                return None
+            i += 2 + seg
+        return None
+
     def _decode(self, jpeg: bytes) -> None:
-        nparr = np.frombuffer(jpeg, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-        if frame is not None:
-            self.latest_frame = frame
+        if not jpeg:
+            return
+        dims = self._jpeg_dimensions(jpeg)
+        if dims is not None and dims[0] * dims[1] > self.MAX_DECODED_PIXELS:
+            self.dropped_frames += 1
+            return
+        try:
+            frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        except cv2.error:
+            return  # malformed JPEG never reaches the follow loop
+        if frame is None:
+            return
+        if frame.shape[0] * frame.shape[1] > self.MAX_DECODED_PIXELS:
+            return
+        self.latest_frame = frame
 
     def _prune_stale(self) -> None:
         cutoff = time.monotonic() - self.STALE_AFTER_S
@@ -586,7 +627,11 @@ class UdpAudioReceiver:
             payload_len = (data[3] << 8) | data[4]
             if payload_len > self.MAX_PAYLOAD:
                 continue
+            if len(data) < self.HEADER + payload_len:
+                continue  # truncated datagram
             payload = data[self.HEADER : self.HEADER + payload_len]
+            if len(payload) % 2:
+                continue  # PCM16 frames are 2-byte aligned
             if not payload:
                 continue
             try:

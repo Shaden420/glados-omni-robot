@@ -50,8 +50,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--esp32-ip",
-        default="192.168.1.50",
-        help="ESP32-S3 IP address",
+        default=None,
+        help="ESP32-S3 IP address (overrides config.yaml esp32.ip)",
     )
     parser.add_argument(
         "--manual",
@@ -62,7 +62,11 @@ def main() -> None:
 
     config = load_config(args.config)
 
-    esp32_ip = args.esp32_ip
+    # config.yaml nests ESP32 settings under "esp32"; --esp32-ip wins.
+    esp32_cfg = config.get("esp32") or {}
+    esp32_ip = args.esp32_ip or esp32_cfg.get("ip")
+    if not esp32_ip:
+        raise SystemExit("No ESP32 IP: pass --esp32-ip or set esp32.ip in config.yaml")
     cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     sm = StateMachine(config)
@@ -86,7 +90,10 @@ def main() -> None:
         cam.start()
         get_frame = cam.read
     else:
-        cam = UdpVideoReceiver(port=4211, allowed_ip=config.get("esp32_ip"))
+        cam = UdpVideoReceiver(
+            port=int(esp32_cfg.get("udp_vid_port", 4211)),
+            allowed_ip=esp32_ip,
+        )
         cam.start()
         get_frame = cam.read
 
