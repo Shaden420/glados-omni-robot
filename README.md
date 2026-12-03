@@ -7,9 +7,7 @@ Three behavior modes:
 - **Peek-a-boo** — waits, detects someone entering view, then pops out with an entrance line
 - **Free roam** — wanders around and comments when it runs into someone
 
-## Two supported architectures
-
-### Hybrid (recommended): ESP32-S3 car + PC brain
+## Architecture: ESP32-S3 car + PC brain
 
 The car is a cheap ESP32-S3 with camera, mic, I2S speaker, 3 N20 motors, and VL53L0X ToF sensors. It streams camera + mic to your PC over WiFi and plays TTS audio back. The PC runs the AI: YOLO11n person tracking at ~30 FPS, Whisper STT, LLM persona, TTS.
 
@@ -17,13 +15,6 @@ The car is a cheap ESP32-S3 with camera, mic, I2S speaker, 3 N20 motors, and VL5
 - **Code:** `hardware/esp32_s3/` (firmware) + `pc/` (PC state machine)
 - **Best for:** two builders splitting the work; best AI quality; WiFi available in the prank area
 
-### All-onboard: Raspberry Pi 5
-
-The Pi 5 on the car runs everything locally — camera, mic, speaker, motors, and the full AI stack (person detection, Whisper, small quantized LLM, Piper TTS). No laptop, no WiFi dependency.
-
-- **Cost:** ~€140–290 total
-- **Code:** `src/glados_robot/`
-- **Best for:** self-contained operation across rooms with unreliable WiFi
 
 ## Repo layout
 
@@ -36,9 +27,9 @@ pc/                  # PC state machine brain (hybrid)
   state_machine.py   # fast reflex loop + slow brain loop + room recognition
   cli.py             # main entry point
   web_joystick.py    # phone web joystick for manual control
-src/glados_robot/    # All-onboard Pi 5 stack
+src/glados_robot/    # Shared robot core (runs on the PC)
   kinematics.py      # 3-wheel 120° omni inverse kinematics
-  motor_driver.py    # mock / ESP32 UART / Pi HAT drivers
+  motor_driver.py    # mock / ESP32 UDP / ESP32 UART drivers
   perception/        # person detection, tracker, VL53L0X ToF
   voice/             # ASR → GLaDOS persona LLM → TTS
   modes/             # follow / peek-a-boo / free-roam / manual
@@ -69,18 +60,10 @@ python web_joystick.py --esp32-ip 192.168.1.50
 # Open http://<your-pc-ip>:8080 on your phone
 ```
 
-## Quick start — all-onboard (Pi 5)
-
-```bash
-pip install -r requirements.txt
-cp config.yaml.example config.yaml    # edit motor driver, model paths
-python -m glados_robot.cli --sim      # test without hardware
-python -m glados_robot.cli            # run on the robot
-```
 
 ## Hardware summary
 
-See `docs/HARDWARE.md` for full shopping lists. Hybrid build:
+See `docs/HARDWARE.md` for the full shopping list. The car:
 
 - **Amazon.de:** Freenove ESP32-S3-WROOM CAM starter kit (~€50), 5000 mAh power bank (~€20), USB-C breakout (~€6)
 - **AliExpress (~€25):** 3–4× N20 6V 500–600 RPM gearmotors, 3× 48 mm omni wheels, 2–3× DRV8833 motor drivers, MAX98357A I2S amp + 3W speaker, 1–3× VL53L0X ToF sensors

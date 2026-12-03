@@ -3,7 +3,6 @@
 Supported backends:
 - ``mock`` — prints commands, no hardware (for development / testing)
 - ``esp32_uart`` — sends wheel speed commands to an ESP32 over UART
-- ``pi_hat`` — placeholder for a Pi HAT I2C/PWM driver
 
 Each wheel speed is in m/s, positive = forward along the wheel's drive
 direction.  The driver is responsible for converting to PWM/duty cycle.
@@ -85,24 +84,6 @@ class Esp32UartMotorDriver(MotorDriver):
         self._serial.close()
 
 
-class PiHatMotorDriver(MotorDriver):
-    """Placeholder for a Pi HAT (I2C/PWM) motor driver.
-
-    Implement the actual HAT protocol here (e.g. PCA9685 + TB6612).
-    """
-
-    def __init__(self, **kwargs: object) -> None:
-        logger.warning("PiHatMotorDriver is a stub — no hardware output")
-
-    def set_speeds(self, w0: float, w1: float, w2: float) -> None:
-        logger.debug("[PI_HAT] w0=%.3f w1=%.3f w2=%.3f", w0, w1, w2)
-
-    def stop(self) -> None:
-        logger.debug("[PI_HAT] stop")
-
-    def cleanup(self) -> None:
-        pass
-
 
 def create_driver(
     kind: str = "mock",
@@ -114,6 +95,4 @@ def create_driver(
         return MockMotorDriver()
     if kind == "esp32_uart":
         return Esp32UartMotorDriver(port=port, baud=baud)
-    if kind == "pi_hat":
-        return PiHatMotorDriver()
     raise ValueError(f"Unknown motor driver: {kind}")

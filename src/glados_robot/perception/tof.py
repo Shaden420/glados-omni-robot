@@ -2,7 +2,7 @@
 
 Used for local auto-brake: if an obstacle is closer than a threshold, motors
 stop immediately regardless of what the higher-level mode commands. This runs
-on the car (Pi 5 or ESP32-S3) so it works even if WiFi/PC goes down.
+on the car (ESP32-S3) so it works even if WiFi/PC goes down.
 """
 
 from __future__ import annotations

@@ -25,3 +25,34 @@ jobs:
 
       - name: Run tests
         run: pytest src/tests/ -v
+
+  stl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenSCAD
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openscad xvfb
+
+      - name: Render STLs from .scad sources
+        run: |
+          mkdir -p build/stl
+          for f in hardware/chassis/*.scad; do
+            name=$(basename "$f" .scad)
+            echo "Rendering $f -> build/stl/${name}.stl"
+            xvfb-run -a openscad -o "build/stl/${name}.stl" "$f"
+          done
+          # Fail if OpenSCAD produced nothing (e.g. an empty model).
+          for f in build/stl/*.stl; do
+            test -s "$f" || { echo "Empty STL: $f"; exit 1; }
+          done
+          ls -lh build/stl
+
+      - name: Upload STL artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: glados-chassis-stl
+          path: build/stl/*.stl
+          retention-days: 30

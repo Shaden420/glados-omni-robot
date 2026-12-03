@@ -4,10 +4,12 @@ Serves an HTML virtual joystick on a phone/tablet browser. Joystick movements
 are sent as UDP motor commands to the ESP32-S3 on the car.
 
 Security model:
-- A random access token is generated at startup and printed to the console.
-  The phone URL includes it as a query parameter, and the page sends it back
-  in the ``X-Auth-Token`` header on every command. Requests without the token
-  are rejected.
+- A random access token is generated at startup and printed to the console as a
+  URL fragment (``/#token=...``).  The fragment never reaches the server, so it
+  stays out of access logs and the URL bar history.  The page reads it from
+  ``location.hash``, strips it, and sends it back only in the ``X-Auth-Token``
+  header on every command.  Requests without the token are rejected; the token
+  is never accepted from the query string.
 - Binds to 127.0.0.1 by default; pass ``--lan`` to expose it on the local
   network for the phone. Only use on a trusted network.
 - Strict JSON parsing, Origin check, and velocity clamping.
@@ -80,7 +82,14 @@ HTML = """
 <button class="stop" id="stop">STOP</button>
 <div class="hint">Place phone on table, drag the red knob to drive. Release to stop.</div>
 <script>
-const TOKEN = {{ token|tojson }};
+// The token arrives in the URL fragment (#token=...); the server never sees it.
+// Read it once, then scrub it from the address bar.
+const TOKEN = (() => {
+  const m = location.hash.match(/(?:^#|&)token=([^&]+)/);
+  if (!m) return '';
+  history.replaceState(null, '', location.pathname + location.search);
+  return decodeURIComponent(m[1]);
+})();
 const knob = document.getElementById('knob');
 const status = document.getElementById('status');
 const stopBtn = document.getElementById('stop');
@@ -134,7 +143,8 @@ stopBtn.addEventListener('click', reset);
 
 
 def _check_token() -> bool:
-    supplied = request.headers.get("X-Auth-Token") or request.args.get("token", "")
+    """Token is accepted only from the header, never the query string."""
+    supplied = request.headers.get("X-Auth-Token", "")
     return secrets.compare_digest(supplied, ACCESS_TOKEN)
 
 
@@ -153,9 +163,12 @@ def _clamp(value: float, limit: float) -> float:
 
 @app.route("/")
 def index():
-    if not _check_token():
-        return "Unauthorized", 401
-    return render_template_string(HTML, token=ACCESS_TOKEN)
+    # The page shell carries no secrets; the token arrives in the URL fragment
+    # and is only ever presented in the X-Auth-Token header by the page JS.
+    resp = app.response_class(render_template_string(HTML), mimetype="text/html")
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
 
 
 @app.route("/cmd", methods=["POST"])
@@ -217,7 +230,7 @@ def run(host: str = "127.0.0.1", port: int = 8080, esp32_ip: str = ESP32_IP) -> 
         print("WARNING: web joystick exposed on all interfaces.")
         print("Use only on a trusted network. Anyone with the URL can drive.")
         print("=" * 60 + "\n")
-    print(f"\nOpen on your phone: http://<this-pc-ip>:{port}/?token={ACCESS_TOKEN}\n")
+    print(f"\nOpen on your phone: http://<this-pc-ip>:{port}/#token={ACCESS_TOKEN}\n")
     app.run(host=host, port=port, debug=False, threaded=True)
 
 

@@ -29,7 +29,7 @@ class TtsEngine:
 
 
 class PiperTts(TtsEngine):
-    """Piper TTS — fast neural TTS that runs well on Pi 5."""
+    """Piper TTS — fast neural TTS that runs well on the PC."""
 
     def __init__(self, voice_path: str | None = None, output_device: str = "default") -> None:
         self._voice_path = voice_path

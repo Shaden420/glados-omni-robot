@@ -26,7 +26,7 @@ class AsrEngine:
 
 
 class WhisperAsr(AsrEngine):
-    """faster-whisper ASR.  Tiny model runs in near-real-time on Pi 5."""
+    """faster-whisper ASR.  Tiny model runs in near-real-time on the PC."""
 
     def __init__(self, model_size: str = "tiny", device: str = "cpu") -> None:
         try:

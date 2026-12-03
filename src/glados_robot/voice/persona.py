@@ -1,6 +1,6 @@
 """GLaDOS persona wrapper around a quantized LLM.
 
-Uses llama.cpp (llama-cpp-python) to run a small quantized model on Pi 5.
+Uses llama.cpp (llama-cpp-python) to run a small quantized model on the PC.
 The persona prompt makes the LLM sound like GLaDOS.
 """
 

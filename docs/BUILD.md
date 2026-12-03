@@ -1,8 +1,6 @@
 # Build guide
 
-Two builds — pick the architecture from `docs/DESIGN.md`.
-
-## Hybrid build (ESP32-S3 + PC) — recommended
+## Build (ESP32-S3 car + PC brain)
 
 ### 1. Print the chassis
 
@@ -52,7 +50,7 @@ python cli.py --camera local --esp32-ip 192.168.1.50
 ```bash
 cd pc
 python web_joystick.py --esp32-ip 192.168.1.50
-# Open http://<pc-ip>:8080 on your phone
+# Open the printed URL (http://<pc-ip>:8080/#token=...) on your phone
 ```
 
 ### 6. Room recognition setup
@@ -63,34 +61,8 @@ mkdir -p pc/rooms/livingroom pc/rooms/kitchen
 # Add pc/rooms/livingroom/description.txt: "sofa, TV, coffee table"
 ```
 
-## All-onboard build (Pi 5)
 
-### 1. Print the chassis
-
-Same as above.
-
-### 2. Wire the electronics
-
-See `docs/HARDWARE.md` all-onboard section. Key rule: motors and Pi on separate
-power rails, common ground only.
-
-### 3. Install software on the Pi
-
-```bash
-sudo apt update && sudo apt install -y python3-pip libcamera-dev
-pip3 install -r requirements.txt
-cp config.yaml.example config.yaml
-# Edit config.yaml: motor_driver, serial port, model paths, tof_sensor
-```
-
-### 4. Test
-
-```bash
-python -m glados_robot.cli --sim   # no hardware
-python -m glados_robot.cli         # on the robot
-```
-
-## Calibration (both builds)
+## Calibration
 
 - **Wheel base radius:** measure center-to-wheel distance, set in config
 - **Max wheel speed:** tune so the robot doesn't tip

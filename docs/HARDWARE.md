@@ -1,18 +1,16 @@
 # Hardware design
 
-Two supported architectures. Pick one:
+Architecture: **ESP32-S3 car + PC brain**.
 
-| | **Hybrid (recommended)** | **All-onboard** |
-|---|---|---|
-| Car brain | ESP32-S3 (camera + mic + I2S + motors + ToF) | Raspberry Pi 5 |
-| AI compute | Your PC over WiFi | Pi 5 onboard |
-| Cost | ~€80–110 total | ~€140–290 total |
-| WiFi dependency | Yes (local auto-brake still works) | No |
-| Best for | Two builders splitting work, best AI quality | Self-contained, any room |
+The car carries an ESP32-S3 with camera, mic, I2S speaker, 3 N20 motors and
+VL53L0X ToF sensors. It streams camera + mic to your PC over WiFi and plays TTS
+audio back. The PC runs all AI. A local ToF auto-brake (<2 ms) stops the car even
+if WiFi drops.
 
-## Hybrid architecture (ESP32-S3 + PC)
+- **Cost:** ~€80–110 total
+- **WiFi dependency:** yes, for AI; local auto-brake still works
 
-### Shopping list
+## Shopping list
 
 **Amazon.de (reliability, fast delivery)**
 
@@ -44,23 +42,6 @@ Two supported architectures. Pick one:
 
 Flat edge forward (front camera + ToF unobstructed), single wheel at the back. Wheels at 90°/210°/330°.
 
-## All-onboard architecture (Raspberry Pi 5)
-
-| Item | Qty | Notes |
-|------|-----|-------|
-| Raspberry Pi 5 (4 or 8 GB) | 1 | Main brain |
-| Raspberry Pi Camera Module 3 | 1 | Person detection |
-| USB mic / mic array | 1 | Hearing |
-| Speaker + amp (I2S or USB) | 1 | GLaDOS voice |
-| Omni wheel, ~65–100 mm | 3 | Polyurethane rollers |
-| DC gear motor with encoder | 3 | 12 V or 6 V depending on battery |
-| Motor driver board | 3 | Or one 3-channel driver |
-| VL53L0X ToF sensor | 1–3 | Crash prevention |
-| 2S or 3S LiPo | 1 | Main power |
-| 5 V BEC / buck converter | 1 | Pi power (separate from motors) |
-| 3D-printed chassis | 1 | See `hardware/chassis/` |
-
-**Power rule:** do NOT power the Pi from the motor rail. LiPo → motors; LiPo → BEC (5 V, 3 A+) → Pi; common ground only.
 
 ## 3D-printed parts
 
