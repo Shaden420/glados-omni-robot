@@ -90,3 +90,38 @@ def test_audio_receiver_parses_header_and_queues_payload():
         assert rcv.read() is None
     finally:
         rcv.stop()
+
+
+def _fake_jpeg_header(width: int, height: int) -> bytes:
+    """Build just enough of a JPEG for the SOF dimension parse."""
+    sof = bytes([0xFF, 0xC0, 0x00, 0x11, 0x08,
+                 (height >> 8) & 0xFF, height & 0xFF,
+                 (width >> 8) & 0xFF, width & 0xFF])
+    return b"\xff\xd8" + sof + b"\x00" * 8
+
+
+def test_jpeg_dimensions_parsed_from_sof():
+    assert UdpVideoReceiver._jpeg_dimensions(_fake_jpeg_header(640, 480)) == (640, 480)
+
+
+def test_decompression_bomb_rejected_before_decode():
+    rcv = UdpVideoReceiver(port=0)
+    try:
+        bomb = _fake_jpeg_header(12000, 12000)  # 144 MP from a ~19-byte datagram
+        before = rcv.dropped_frames
+        rcv._decode(bomb)
+        assert rcv.read() is None
+        assert rcv.dropped_frames == before + 1
+    finally:
+        rcv.stop()
+
+
+def test_empty_payload_does_not_raise_or_replace_frame():
+    rcv = UdpVideoReceiver(port=0)
+    try:
+        rcv._decode(b"")
+        assert rcv.read() is None
+        rcv._handle_chunk(_chunk(9, 0, 1, b""))
+        assert rcv.read() is None
+    finally:
+        rcv.stop()
