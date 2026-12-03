@@ -3,13 +3,23 @@
 Serves an HTML virtual joystick on a phone/tablet browser. Joystick movements
 are sent as UDP motor commands to the ESP32-S3 on the car.
 
+Security model:
+- A random access token is generated at startup and printed to the console.
+  The phone URL includes it as a query parameter, and the page sends it back
+  in the ``X-Auth-Token`` header on every command. Requests without the token
+  are rejected.
+- Binds to 127.0.0.1 by default; pass ``--lan`` to expose it on the local
+  network for the phone. Only use on a trusted network.
+- Strict JSON parsing, Origin check, and velocity clamping.
+
 Requires: pip install flask
 """
 
 from __future__ import annotations
 
-import json
 import logging
+import math
+import secrets
 import socket
 import threading
 from flask import Flask, render_template_string, request, jsonify  # type: ignore
@@ -19,10 +29,16 @@ logger = logging.getLogger("web_joystick")
 
 ESP32_IP = "192.168.1.50"
 PORT_CMD = 4210
+MAX_VELOCITY = 1.0  # m/s clamp for vx/vy
+MAX_OMEGA = 2.0  # rad/s clamp
 
 _cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 _last_command: dict = {"vx": 0.0, "vy": 0.0, "omega": 0.0}
 _lock = threading.Lock()
+
+# Generated at startup; printed to console so the operator can open the URL.
+ACCESS_TOKEN = secrets.token_urlsafe(16)
+
 
 HTML = """
 <!doctype html>
@@ -64,6 +80,7 @@ HTML = """
 <button class="stop" id="stop">STOP</button>
 <div class="hint">Place phone on table, drag the red knob to drive. Release to stop.</div>
 <script>
+const TOKEN = {{ token|tojson }};
 const knob = document.getElementById('knob');
 const status = document.getElementById('status');
 const stopBtn = document.getElementById('stop');
@@ -86,13 +103,12 @@ function updatePos(x, y) {
 }
 
 function sendCommand(dx, dy) {
-  // Map joystick to robot velocity: forward = -dy, strafe = dx, rotate = 0 (no twist)
-  const vx = -dy / maxR;   // forward/back
-  const vy = dx / maxR;    // strafe left/right
+  const vx = -dy / maxR;
+  const vy = dx / maxR;
   const omega = 0.0;
   fetch('/cmd', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json'},
+    headers: {'Content-Type': 'application/json', 'X-Auth-Token': TOKEN},
     body: JSON.stringify({vx: vx.toFixed(3), vy: vy.toFixed(3), omega: omega.toFixed(3)})
   });
   status.textContent = `vx: ${vx.toFixed(2)}  vy: ${vy.toFixed(2)}  om: ${omega.toFixed(2)}`;
@@ -116,31 +132,69 @@ stopBtn.addEventListener('click', reset);
 </html>
 """
 
+
+def _check_token() -> bool:
+    supplied = request.headers.get("X-Auth-Token") or request.args.get("token", "")
+    return secrets.compare_digest(supplied, ACCESS_TOKEN)
+
+
+def _check_origin() -> bool:
+    """If a browser sends an Origin header, it must match this server."""
+    origin = request.headers.get("Origin")
+    if origin is None:
+        return True  # non-browser client (e.g. curl with token)
+    expected = request.host_url.rstrip("/")
+    return origin.rstrip("/") == expected
+
+
+def _clamp(value: float, limit: float) -> float:
+    return max(-limit, min(limit, value))
+
+
 @app.route("/")
 def index():
-    return render_template_string(HTML)
+    if not _check_token():
+        return "Unauthorized", 401
+    return render_template_string(HTML, token=ACCESS_TOKEN)
 
 
 @app.route("/cmd", methods=["POST"])
 def cmd():
-    data = request.get_json(force=True)
+    if not _check_token():
+        return jsonify({"error": "unauthorized"}), 401
+    if not _check_origin():
+        return jsonify({"error": "bad origin"}), 403
+    if not request.is_json:
+        return jsonify({"error": "application/json required"}), 415
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "invalid JSON body"}), 400
+
+    try:
+        vx = _clamp(float(data.get("vx", 0.0)), MAX_VELOCITY)
+        vy = _clamp(float(data.get("vy", 0.0)), MAX_VELOCITY)
+        omega = _clamp(float(data.get("omega", 0.0)), MAX_OMEGA)
+    except (TypeError, ValueError):
+        return jsonify({"error": "vx/vy/omega must be numbers"}), 400
+
     with _lock:
-        _last_command["vx"] = float(data.get("vx", 0.0))
-        _last_command["vy"] = float(data.get("vy", 0.0))
-        _last_command["omega"] = float(data.get("omega", 0.0))
+        _last_command["vx"] = vx
+        _last_command["vy"] = vy
+        _last_command["omega"] = omega
     _send_udp(_last_command)
     return jsonify({"status": "ok", "command": _last_command})
 
 
 @app.route("/status")
 def status():
+    if not _check_token():
+        return jsonify({"error": "unauthorized"}), 401
     with _lock:
         return jsonify(_last_command)
 
 
 def _send_udp(command: dict) -> None:
-    # Convert vx/vy/omega to wheel speeds using kiwi kinematics (same as PC side)
-    import math
+    """Convert vx/vy/omega to wheel speeds (kiwi kinematics) and send to ESP32."""
     L = 0.15
     angles = [0.0, 120.0, 240.0]
     ws = []
@@ -155,11 +209,34 @@ def _send_udp(command: dict) -> None:
         logger.warning("UDP send failed: %s", exc)
 
 
-def run(host: str = "0.0.0.0", port: int = 8080, esp32_ip: str = ESP32_IP) -> None:
+def run(host: str = "127.0.0.1", port: int = 8080, esp32_ip: str = ESP32_IP) -> None:
     global ESP32_IP
     ESP32_IP = esp32_ip
+    if host == "0.0.0.0":
+        print("\n" + "=" * 60)
+        print("WARNING: web joystick exposed on all interfaces.")
+        print("Use only on a trusted network. Anyone with the URL can drive.")
+        print("=" * 60 + "\n")
+    print(f"\nOpen on your phone: http://<this-pc-ip>:{port}/?token={ACCESS_TOKEN}\n")
     app.run(host=host, port=port, debug=False, threaded=True)
 
 
 if __name__ == "__main__":
-    run()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="GLaDOS robot web joystick")
+    parser.add_argument("--esp32-ip", default=ESP32_IP, help="ESP32-S3 IP address")
+    parser.add_argument("--port", type=int, default=8080, help="HTTP port")
+    parser.add_argument(
+        "--lan",
+        action="store_true",
+        help="Bind to all interfaces (needed for phone access; trusted networks only)",
+    )
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO)
+    run(
+        host="0.0.0.0" if args.lan else "127.0.0.1",
+        port=args.port,
+        esp32_ip=args.esp32_ip,
+    )
