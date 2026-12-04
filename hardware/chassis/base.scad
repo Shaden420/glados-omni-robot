@@ -1,4 +1,4 @@
-// GLaDOS robot base - 3-wheel omni chassis (hybrid ESP32-S3 version)
+// GLaDOS robot base - 3-wheel omni chassis (ESP32-S3 + PC version)
 // Sized for N20 micro gearmotors + 48mm omni wheels, ~12-15 cm wide.
 // Includes: Pi/ESP32 mount, power bank holder, camera tilt bracket.
 //

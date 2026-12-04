@@ -1,4 +1,4 @@
-"""PC state machine CLI — hybrid architecture (ESP32-S3 car + PC brain).
+"""PC state machine CLI — ESP32-S3 + PC architecture.
 
 Modes:
   --camera local     Use PC webcam for person detection

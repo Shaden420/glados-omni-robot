@@ -1,4 +1,4 @@
-# GLaDOS Omni Robot — PC State Machine Brain (hybrid architecture)
+# GLaDOS Omni Robot — PC State Machine Brain (ESP32-S3 + PC architecture)
 # Runs on your PC, talks to the ESP32-S3 over UDP.
 #
 # Loops:

@@ -1,4 +1,4 @@
-name: Hybrid ESP32-S3 + PC Architecture
+name: ESP32-S3 + PC Architecture
 
 phases:
   - title: Hardware ESP32-S3 firmware

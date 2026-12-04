@@ -1,5 +1,5 @@
 // Wheel mount for N20 micro gearmotor + 48mm omni wheel
-// Sized for the hybrid ESP32-S3 build.
+// Sized for the ESP32-S3 + PC build.
 
 wheel_dia = 48;       // mm omni wheel diameter
 wheel_width = 20;     // mm

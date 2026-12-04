@@ -1,4 +1,4 @@
-// Full chassis assembly preview (hybrid ESP32-S3 build)
+// Full chassis assembly preview (ESP32-S3 + PC build)
 // 3-wheel kiwi base, N20 motors + 48mm omni wheels, power bank, camera tilt.
 
 include <base.scad>

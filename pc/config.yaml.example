@@ -1,4 +1,4 @@
-# PC state machine brain config (hybrid architecture)
+# PC state machine brain config (ESP32-S3 + PC architecture)
 # Copy to config.yaml and edit for your network / hardware.
 
 esp32:

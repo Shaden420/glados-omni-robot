@@ -12,7 +12,7 @@ robot:
   # Wheel mounting angles (degrees) for 3-wheel omni at 120°
   wheel_angles_deg: [0, 120, 240]
 
-  # Motor driver: "esp32_uart", "pi_hat", or "mock"
+  # Motor driver: "esp32_uart" or "mock"
   motor_driver: "mock"
   # Serial port for ESP32 motor controller
   motor_serial_port: "/dev/ttyAMA0"
